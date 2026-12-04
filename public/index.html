@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant Management | CodeAlpha Task 3</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #000000;
+      color: #ffffff;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      color: #ffffff;
+      letter-spacing: -0.5px;
+      border-bottom: 1px solid #333333;
+      padding-bottom: 12px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .box {
+      background: #0d0d0d;
+      padding: 18px;
+      border-radius: 8px;
+      border: 1px solid #2a2a2a;
+    }
+    h2 { margin-top: 0; font-size: 1.15rem; color: #e5e5e5; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #262626; }
+    th { color: #a3a3a3; font-weight: 600; }
+    input, select, button {
+      padding: 9px 10px;
+      border-radius: 5px;
+      border: 1px solid #404040;
+      background: #000000;
+      color: #ffffff;
+      margin-bottom: 10px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: #ffffff;
+    }
+    button {
+      background: #ffffff;
+      color: #000000;
+      font-weight: 700;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button:hover {
+      background: #d4d4d4;
+      border-color: #d4d4d4;
+    }
+    button.small {
+      width: auto;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      margin: 0;
+      background: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+    }
+    button.small:hover {
+      background: #ffffff;
+      color: #000000;
+    }
+    .tag {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+    .available {
+      background: #ffffff;
+      color: #000000;
+    }
+    .reserved, .occupied {
+      background: #1a1a1a;
+      color: #a3a3a3;
+      border: 1px solid #404040;
+    }
+    .alert {
+      padding: 10px 14px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Restaurant Management</h1>
+
+  <div class="grid">
+    <section class="box">
+      <h2>Menu & Inventory</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Price</th><th>Stock</th></tr></thead>
+        <tbody id="menuRows"></tbody>
+      </table>
+    </section>
+
+    <section class="box">
+      <h2>Tables</h2>
+      <table>
+        <thead><tr><th>Table</th><th>Capacity</th><th>Status</th><th></th></tr></thead>
+        <tbody id="tableRows"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="box">
+      <h2>Make a Reservation</h2>
+      <input id="customerName" placeholder="Customer name" />
+      <input id="phone" placeholder="Phone number" />
+      <select id="tableSelect"></select>
+      <input id="reservationTime" type="datetime-local" />
+      <input id="guests" type="number" min="1" value="2" />
+      <button id="reserveButton">Reserve Table</button>
+    </section>
+
+    <section class="box">
+      <h2>Place an Order</h2>
+      <input id="orderCustomer" placeholder="Customer name" />
+      <select id="orderTable"></select>
+      <select id="menuSelect"></select>
+      <input id="orderQty" type="number" min="1" value="1" />
+      <button id="orderButton">Place Order</button>
+    </section>
+  </div>
+
+  <section class="box">
+    <h2>Daily Report</h2>
+    <p id="salesReport"></p>
+    <p id="lowStock"></p>
+  </section>
+
+  <script>
+    async function api(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    async function loadApp() {
+      const [menu, tables, report] = await Promise.all([
+        api('/api/menu'),
+        api('/api/tables'),
+        api('/api/reports')
+      ]);
+
+      document.getElementById('menuRows').innerHTML = menu.map(item =>
+        `<tr><td>${item.name}</td><td>Rs. ${item.price}</td><td>${item.stock_qty}</td></tr>`
+      ).join('');
+
+      document.getElementById('tableRows').innerHTML = tables.map(table =>
+        `<tr><td>${table.table_number}</td><td>${table.capacity}</td>
+        <td><span class="tag ${table.status}">${table.status}</span></td>
+        <td>${table.status === 'available' ? '' : `<button class="small" onclick="freeTable(${table.id})">Free</button>`}</td></tr>`
+      ).join('');
+
+      const available = tables.filter(table => table.status === 'available');
+      document.getElementById('tableSelect').innerHTML = available.map(table =>
+        `<option value="${table.id}">Table ${table.table_number} (${table.capacity} seats)</option>`
+      ).join('');
+      document.getElementById('orderTable').innerHTML = '<option value="">No table</option>' +
+        tables.map(table => `<option value="${table.id}">Table ${table.table_number}</option>`).join('');
+      document.getElementById('menuSelect').innerHTML = menu.map(item =>
+        `<option value="${item.id}">${item.name} - Rs. ${item.price}</option>`
+      ).join('');
+
+      document.getElementById('salesReport').textContent =
+        `Orders: ${report.sales.total_orders} | Revenue: Rs. ${report.sales.total_revenue}`;
+      document.getElementById('lowStock').textContent =
+        report.lowStock.length ? 'Low stock: ' + report.lowStock.map(item => item.item_name).join(', ') : 'No low-stock items';
+    }
+
+    async function freeTable(id) {
+      await api(`/api/tables/${id}/free`, { method: 'PATCH' });
+      loadApp();
+    }
+
+    document.getElementById('reserveButton').addEventListener('click', async () => {
+      try {
+        await api('/api/reservations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: document.getElementById('customerName').value,
+            phone: document.getElementById('phone').value,
+            table_id: Number(document.getElementById('tableSelect').value),
+            reservation_time: document.getElementById('reservationTime').value,
+            guests: Number(document.getElementById('guests').value)
+          })
+        });
+        loadApp();
+      } catch (error) {
+        alert(error.message);
+      }
+    });
+
+    document.getElementById('orderButton').addEventListener('click', async () => {
+      try {
+        const tableId = document.getElementById('orderTable').value;
+        const result = await api('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: document.getElementById('orderCustomer').value,
+            table_id: tableId ? Number(tableId) : null,
+            items: [{
+              menu_item_id: Number(document.getElementById('menuSelect').value),
+              qty: Number(document.getElementById('orderQty').value)
+            }]
+          })
+        });
+        alert(result.message);
+        loadApp();
+      } catch (error) {
+        alert(error.message);
+      }
+    });
+
+    loadApp();
+  </script>
+</body>
+</html>
